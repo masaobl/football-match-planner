@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+    <meta charset="UTF-8">
+    <title>Football Match Planner - RabbitMQ</title>
+</head>
+
+<body>
+
+    <h1>Football Match Planner</h1>
+
+    <form id="visitForm">
+        <label>Domača ekipa:</label>
+        <input id="homeTeam" value="Arsenal FC">
+
+        <br><br>
+
+        <label>Gostujoča ekipa:</label>
+        <input id="awayTeam" value="Leeds United FC">
+
+        <br><br>
+
+        <label>Stadion:</label>
+        <input id="stadium" value="Emirates Stadium">
+
+        <br><br>
+
+        <label>Začetna lokacija:</label>
+        <input id="startLocation" value="Maribor">
+
+        <br><br>
+
+        <button type="submit">
+            Objavi dogodek
+        </button>
+    </form>
+
+    <h2>Status</h2>
+    <div id="status">
+        Čakam na zahtevo.
+    </div>
+
+    <h2>Obvestilo</h2>
+    <div id="notification">
+        Ni obvestil.
+    </div>
+
+
+    <script>
+
+        const form =document.getElementById("visitForm");
+
+        const status =document.getElementById("status");
+
+        const notification = document.getElementById("notification");
+
+            //sse komunikacija iz flaska/strežnika proti brskalniku
+        // sse je NAčin da strežnik pošlje podatke brskalniku sam od sebe, brez da bi osvezil stran
+        // Poslušanje RabbitMQ rezultatov prek SSE (eventSource vzpovstavi SERVER SENT EVENTS POVEZAVO s Flask endpointom)
+        // s tem brskalnik odpre povezavo do flaska in jo pusti odprto
+        const eventSource = new EventSource("/events");
+        //GET /events je endpoint znotraj app.py
+        //povezava ostane odprta: browser -> povezava ostane odprta -> flask /events -> ko se pojavi obvestilo -> browser
+        //zato lahko flask pošlje novo obvestilo uporabniku brez refresha strani
+
+
+        //ko flask pošlje sse obvestilo se samodejno izvede; event data vsebuje besedilo ki ga flask pošlje
+        
+        eventSource.onmessage = function(event) {
+
+            //pretvorba nazaj v objekt iz jsona
+            const data =JSON.parse(event.data);
+
+            notification.innerHTML =
+                "<p>" + data.message + "</p>";
+
+            if (data.warnings.length > 0) {
+
+                for (const warning of data.warnings) {
+                    notification.innerHTML +=
+                        "<p>⚠ " + warning + "</p>";
+                }
+            }
+
+            status.innerText =
+                "Dogodek uspešno obdelan.";
+        };
+
+
+        form.addEventListener(
+            "submit",
+            async function(event) {
+
+                event.preventDefault();
+
+                const data = {
+                    match_id: 560593,
+
+                    home_team:
+                        document.getElementById(
+                            "homeTeam"
+                        ).value,
+
+                    away_team:
+                        document.getElementById(
+                            "awayTeam"
+                        ).value,
+
+                    stadium:
+                        document.getElementById(
+                            "stadium"
+                        ).value,
+
+                    start_location:
+                        document.getElementById(
+                            "startLocation"
+                        ).value,
+
+                    route_duration_minutes: 983,
+
+                    temperature: 14,
+
+                    precipitation_probability: 2,
+
+                    recommended_departure:
+                        "2026-12-09T17:59:00"
+                };
+
+
+                status.innerText =
+                    "Pošiljam dogodek ...";
+
+
+                const response =
+                    await fetch(
+                        "/api/publish-plan",
+                        {
+                            method: "POST",
+
+                            headers: {
+                                "Content-Type":
+                                    "application/json"
+                            },
+
+                            body:
+                                JSON.stringify(data)
+                        }
+                    );
+
+
+                const result =
+                    await response.json();
+
+
+                if (result.success) {
+                    //rabbitmq je dogodek sprejel
+                    status.innerText =
+                        "Dogodek poslan. Čakam na obdelavo ...";
+
+                } else {
+
+                    status.innerText =
+                        "Napaka: " + result.error;
+                }
+            }
+        );
+
+    </script>
+
+</body>
+</html>
