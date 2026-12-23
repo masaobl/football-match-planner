@@ -1,0 +1,1 @@
+console.log("Football Match Planner je zagnan.");

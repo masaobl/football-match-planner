@@ -14,6 +14,16 @@ Znotraj /footballgrpc se nahaja peta naloga
 
 Znotraj /footballNamedPipes se nahaja sedma naloga
 
-# Zagon
+#v ustreznem direktoriju zaženemo python app.py oziroma server /client.py
 
-v ustreznem direktoriju zaženemo python app.py oziroma server /client.py
+
+# Vzpovstavitev okolja
+
+Aktiviraj virtualno okolje znotraj root projekta s: python -m venv .venv 
+Nato ga aktiviraj s : .\.venv\Scripts\Activate.ps1
+
+# Namestitev knjižnic
+Ko je .venv aktiviran naredimo: pip install -r requirements.txt
+
+# Zagon
+v root naredimo pyton app.py
