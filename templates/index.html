@@ -3,7 +3,11 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
 
     <title>Football Match Planner</title>
 
@@ -18,12 +22,56 @@
     <h1>Football Match Planner</h1>
 
     <p>
-        Aplikacija za načrtovanje obiska nogometne tekme.
+        Izberi nogometno ligo in tekmo.
     </p>
 
-    <div id="content">
-        <p>Faza 1 uspešno deluje.</p>
+
+    <label for="competition">
+        Liga:
+    </label>
+
+    <select id="competition">
+
+        <option value="PL">
+            Premier League
+        </option>
+
+        <option value="BL1">
+            Bundesliga
+        </option>
+
+        <option value="SA">
+            Serie A
+        </option>
+
+        <option value="PD">
+            La Liga
+        </option>
+
+        <option value="FL1">
+            Ligue 1
+        </option>
+
+        <option value="CL">
+            Champions League
+        </option>
+
+    </select>
+
+
+    <button id="loadMatches">
+        Prikaži tekme
+    </button>
+
+
+    <h2>Prihajajoče tekme</h2>
+
+    <div id="status">
+        Izberi ligo.
     </div>
+
+    <div id="matches"></div>
+
 
     <script
         src="{{ url_for('static', filename='app.js') }}">

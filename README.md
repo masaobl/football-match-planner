@@ -14,6 +14,8 @@ Znotraj /footballgrpc se nahaja peta naloga
 
 Znotraj /footballNamedPipes se nahaja sedma naloga
 
+Znotraj /footballRabbitMQ se nahaja osma naloga
+
 #v ustreznem direktoriju zaženemo python app.py oziroma server /client.py
 
 

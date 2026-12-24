@@ -6,3 +6,18 @@ body {
 h1 {
     margin-bottom: 10px;
 }
+
+select,
+button {
+    padding: 6px;
+    margin: 5px;
+}
+
+#matches {
+    margin-top: 20px;
+}
+
+#matches div {
+    border-bottom: 1px solid #ccc;
+    padding: 5px 0;
+}
