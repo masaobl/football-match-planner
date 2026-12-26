@@ -66,3 +66,88 @@ def get_team_details(team_id):
         "address": data.get("address"),
         "country": (data.get("area") or {}).get("name")
     }
+
+def find_last_round(matches):
+# za hrambo tekme posameznega kroga
+    rounds = {}
+
+    # Pregledamo vse tekme ki jih vrne API;Razvrstimo tekme po krogih
+    for match in matches:
+# pridobimo številko kroga posamezne tekme
+        number = match.get("matchday")
+
+        if number is None:
+            continue
+        # če krog še ne obstaja v slovarju zanj ustvarimo prazen seznam
+        if number not in rounds:
+            rounds[number] = []
+# tekmo dodamo v ustrezen krog
+        rounds[number].append(match)
+# rounds = {14: [tekma1, tekma2, tekma3], 15: [tekma4, tekma5, tekma6],...}
+    # Pregledamo kroge od največjega do najmanjšega
+    for number in sorted(rounds, reverse=True):
+
+        games = rounds[number]
+
+        # Preverimo, ali so vse tekme zaključene
+        #all preveri ali pogoj velja za vse elemente seznama
+        if all(game["status"] == "FINISHED" for game in games):
+            return number, games #ko najdemo popolnoma zaključen krog vrnemo njegovo številko in seznam tekem
+
+    return None, []
+
+def get_last_finished_round(competition_code):
+
+    if not API_KEY:
+        raise Exception(
+            "FOOTBALL_API_KEY manjka v .env datoteki."
+        )
+
+    url = f"{BASE_URL}/competitions/{competition_code}/matches"
+
+    headers = {
+        "X-Auth-Token": API_KEY
+    }
+
+    response = requests.get(
+        url,
+        headers=headers,
+        timeout=10
+    )
+
+    response.raise_for_status()
+
+    data = response.json()
+
+    matches = data.get("matches", [])
+
+    round_number, finished_matches = find_last_round(matches)
+
+    archive = []
+
+    for match in finished_matches:
+
+        archive.append({
+            "id": match["id"],
+
+            "competition_id": match["competition"]["id"],
+            "competition": match["competition"]["name"],
+
+            "matchday": match["matchday"],
+            "date": match["utcDate"],
+            "status": match["status"],
+
+            "home_team_id": match["homeTeam"]["id"],
+            "home_team": match["homeTeam"]["name"],
+
+            "away_team_id": match["awayTeam"]["id"],
+            "away_team": match["awayTeam"]["name"],
+
+            "home_goals": match["score"]["fullTime"]["home"],
+            "away_goals": match["score"]["fullTime"]["away"]
+        })
+
+    return {
+        "round": round_number,
+        "matches": archive
+    }

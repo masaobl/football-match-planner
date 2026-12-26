@@ -181,7 +181,6 @@ async function selectMatch(match) {
             </p>
         `;
 
-
     } catch (error) {
 
         selectedMatchDiv.innerHTML =

@@ -1,8 +1,9 @@
-from flask import Flask, render_template, jsonify, request
+from flask import Flask, render_template, jsonify, request, Response
 #render_template je foo za prikaz HTML datotek
-from services.football_service import (get_upcoming_matches,get_team_details)
+from services.football_service import (get_upcoming_matches,get_team_details,get_last_finished_round)
 from services.geocoding_service import (geocode_location)
-
+from services.xml_service import pripravi_arhiv, izvozi_xml
+import json 
 
 app = Flask(__name__)
 
@@ -10,6 +11,12 @@ app = Flask(__name__)
 @app.route("/")
 def index():
     return render_template("index.html")
+
+# Prikaz strani arhiva
+@app.route("/arhiv")
+def arhiv():
+    return render_template("arhiv.html")
+
 
 #pridobi scheduled tekme določene lige
 @app.route("/api/matches")
@@ -63,6 +70,117 @@ def stadium(team_id):
             "success": False,
             "error": str(error)
         }), 500
+
+# Pridobivanje tekem zadnjega zaključenega kroga
+@app.route("/api/archive")
+def archive():
+
+    competition = request.args.get(
+        "competition",
+        "PL"
+    )
+
+    allowed_leagues = ["PL", "PD", "BL1", "SA", "FL1"]
+
+    if competition not in allowed_leagues:
+        return jsonify({
+            "success": False,
+            "error": "Liga ni podprta."
+        }), 400
+
+    try:
+
+        # Pridobivanje zadnjega zaključenega kroga
+        result = get_last_finished_round(competition)
+
+        # Obdelava podatkov preko XML
+        povezane_tekme = pripravi_arhiv(
+            result["matches"]
+        )
+
+        return jsonify({
+            "success": True,
+            "round": result["round"],
+            "matches": povezane_tekme
+        })
+
+    except Exception as error:
+
+        print("Napaka pri pridobivanju arhiva:", error)
+
+        return jsonify({
+            "success": False,
+            "error": "Arhiva tekem ni bilo mogoče pridobiti."
+        }), 500
+
+# Izvoz filtriranih tekem v XML ali JSON
+@app.route("/api/archive/export/<format>", methods=["POST"])
+def export_archive(format):
+
+    matches = request.get_json()
+# foo isinstance preveri ali je spremenljivka določenega podatkovnega tipa (v tem primeru seznam)
+# not matches - preveri ali je seznam prazen oziroma je vrednost neresnicna
+    if not isinstance(matches, list) or not matches:
+        return jsonify({
+            "success": False,
+            "error": "Ni podatkov za izvoz."
+        }), 400
+# določa imena atributov, da prejeti podatki ne morejo dodajati poljubnih imen xml elementov
+    allowed_fields = {
+        "id", "datum", "casUTC", "status", "krog",
+        "tekmovanje", "tekmovanjeId",
+        "domacaEkipa", "domacaEkipaId",
+        "gostujocaEkipa", "gostujocaEkipaId",
+        "goliDomaci", "goliGostje"
+    }
+
+    for match in matches:
+# 1 : ali je posamezna tekma pythonov slovar, 2: ali tekma vsebuje ID ali slovar vsebuje kljuc id, 3: ali so vsi kljuci dovoljeni
+        if (not isinstance(match, dict)
+                or "id" not in match
+                or not set(match).issubset(allowed_fields)): # set match pridobi mnozico vseh kljucev slovarja, is subset preveri ali so vsi elementi prve mnozice vsebovani v drugi mnozici
+
+            return jsonify({
+                "success": False,
+                "error": "Neveljavna struktura tekme."
+            }), 400
+
+    if format == "xml":
+
+        xml_data = izvozi_xml(matches)
+
+        return Response(
+            xml_data,
+            mimetype="application/xml",
+            headers={ # brskalniku sporoci da gre za datoteko namenjeno prenosu
+                "Content-Disposition":
+                    "attachment; filename=tekme.xml"
+            }
+        )
+
+    elif format == "json":
+
+        json_data = json.dumps(
+            matches,
+            ensure_ascii=False, # ohrani posebne znake in drugi znaki v imenih ekip
+            indent=4 # berljivost json dokumenta
+        )
+
+        return Response(
+            json_data,
+            mimetype="application/json",
+            headers={
+                "Content-Disposition":
+                    "attachment; filename=tekme.json"
+            }
+        )
+
+    else:
+
+        return jsonify({
+            "success": False,
+            "error": "Nepodprt format."
+        }), 400
 
 if __name__ == "__main__":
     app.run(debug=True)

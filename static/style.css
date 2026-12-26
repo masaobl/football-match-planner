@@ -21,3 +21,46 @@ button {
     border-bottom: 1px solid #ccc;
     padding: 5px 0;
 }
+/* Arhiv tekem */
+
+#archiveTable {
+    width: 100%;
+    max-width: 900px;
+    border-collapse: collapse;
+    margin-top: 20px;
+}
+
+#archiveTable th,
+#archiveTable td {
+    border: 1px solid #ccc;
+    padding: 12px;
+    text-align: center;
+}
+
+#archiveTable th {
+    background-color: #eeeeee;
+}
+
+#archiveTable tr:nth-child(even) {
+    background-color: #f8f8f8;
+}
+
+#archiveTable tbody tr:hover {
+    background-color: #e8f4ff;
+}
+
+.score {
+    font-weight: bold;
+}
+
+#status {
+    margin-top: 15px;
+}
+
+button {
+    cursor: pointer;
+}
+
+button:disabled {
+    cursor: wait;
+}

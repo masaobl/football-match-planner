@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="sl">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Arhiv tekem</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <h1>Arhiv nogometnih tekem</h1>
+
+    <a href="{{ url_for('index') }}">
+        Nazaj na glavno stran
+    </a>
+
+    <p>
+        Pregled rezultatov zadnjega zaključenega kroga.
+    </p>
+
+    <label for="competition">Izberi ligo:</label>
+
+    <select id="competition">
+
+        <option value="PL">Premier League</option>
+        <option value="BL1">Bundesliga</option>
+        <option value="SA">Serie A</option>
+        <option value="PD">La Liga</option>
+        <option value="FL1">Ligue 1</option>
+
+    </select>
+
+    <button id="loadArchive">
+        Prikaži rezultate
+    </button>
+
+    <h2 id="roundTitle"></h2>
+
+    <div id="status">
+        Izberi ligo.
+    </div>
+    <div id="archiveFilters" hidden>
+
+        <h3>Filtriranje tekem</h3>
+
+        <label for="teamFilter">Ekipa:</label>
+
+        <select id="teamFilter">
+            <option value="">Vse ekipe</option>
+        </select>
+
+        <label for="dateFilter">Datum (UTC):</label>
+
+        <input type="date" id="dateFilter">
+
+        <button id="filterButton">
+            Filtriraj
+        </button>
+
+        <button id="resetButton">
+            Ponastavi filtre
+        </button>
+
+        <h3>Izvoz podatkov</h3>
+
+        <button id="exportXML">
+            Prenesi XML
+        </button>
+
+        <button id="exportJSON">
+            Prenesi JSON
+        </button>
+
+    </div>
+
+    <table id="archiveTable" hidden>
+
+        <thead>
+            <tr>
+                <th>Datum (UTC)</th>
+                <th>Domača ekipa</th>
+                <th>Rezultat</th>
+                <th>Gostujoča ekipa</th>
+            </tr>
+        </thead>
+
+        <tbody id="archiveBody">
+
+        </tbody>
+
+    </table>
+
+    <p>Data provided by football-data.org</p>
+
+    <script src="{{ url_for('static', filename='arhiv.js') }}">
+    </script>
+
+</body>
+
+</html>
