@@ -41,3 +41,28 @@ def get_upcoming_matches(competition_code):
         })
 
     return matches
+
+def get_team_details(team_id):
+    if not API_KEY:
+        raise Exception(
+           "FOOTBALL_API_KEY manjka v .env datoteki." 
+        )
+    url = f"{BASE_URL}/teams/{team_id}"
+
+    headers = {
+        "X-Auth-Token": API_KEY
+    }
+
+    response = requests.get(url, headers=headers, timeout=10)
+
+    response.raise_for_status()#preveri ali je v http zahtevi prišlo do napake
+
+    data = response.json()
+
+    return {
+        "id": data["id"],
+        "name": data["name"],
+        "venue": data.get("venue"),
+        "address": data.get("address"),
+        "country": (data.get("area") or {}).get("name")
+    }
