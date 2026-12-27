@@ -2,6 +2,7 @@ const showMoreButton = document.getElementById("showMore");
 
 let allMatches = [];
 let showAll = false;
+let selectionId = 0;
 
 const competition = document.getElementById("competition");
 
@@ -22,6 +23,13 @@ showMoreButton.addEventListener("click", function () {
 
 
 async function loadMatches() {
+
+    // Razveljavimo prejšnjo izbiro tekme
+    selectionId++;
+
+    // Počistimo podatke prejšnje tekme
+    document.getElementById("selectedMatch").innerHTML = "";
+    document.getElementById("weather").innerHTML = "";
 
     const competitionCode = competition.value;
 
@@ -115,7 +123,10 @@ function displayMatches() {
 }
 
 async function selectMatch(match) {
+    selectionId++;
+    const currentSelection = selectionId;
 
+    document.getElementById("weather").innerHTML = "";
     selectedMatchDiv.innerHTML = `
         <p>
             Nalagam podatke o stadionu ...
@@ -132,6 +143,10 @@ async function selectMatch(match) {
 
         const data = await response.json();
 
+        // Preverimo, ali je uporabnik medtem izbral drugo tekmo
+        if (currentSelection !== selectionId) {
+            return;
+        }
 
         if (!data.success) {
             console.error("Napaka:", data.error);
@@ -179,12 +194,93 @@ async function selectMatch(match) {
                 ${data.longitude}
             </p>
         `;
+        await loadWeather(
+            data.latitude,
+            data.longitude,
+            match.date,
+            currentSelection
+        );
 
     } catch (error) {
+        if (currentSelection !== selectionId) {
+            return;
+        }
 
         selectedMatchDiv.innerHTML =
             "<p>Napaka pri pridobivanju stadiona.</p>";
 
         console.error("Napaka pri pridobivanju stadiona:",error);
+    }
+}
+// Pridobivanje vremenske napovedi
+async function loadWeather(latitude, longitude, date, currentSelection) {
+
+    const weatherDiv = document.getElementById("weather");
+
+    weatherDiv.textContent = "Pridobivam vremensko napoved...";
+
+    try {
+
+        // Pripravimo parametre za endpoint
+        const params = new URLSearchParams({
+            latitude: latitude,
+            longitude: longitude,
+            date: date
+        });
+
+        // Pošljemo zahtevo na Flask backend
+        const response = await fetch("/api/weather?" + params);
+
+        const data = await response.json();
+
+        if (currentSelection !== selectionId) {
+            return;
+        }
+        // Preverimo, ali je prišlo do napake
+        if (!data.success) {
+            weatherDiv.textContent = "Napaka: " + data.error;
+            return;
+        }
+
+        // Preverimo, ali je napoved že na voljo
+        if (!data.available) {
+            weatherDiv.textContent = data.message;
+            return;
+        }
+
+        // Pridobimo vremenske podatke
+        const weather = data.weather;
+
+        // Prikažemo vremensko napoved
+        weatherDiv.innerHTML = `
+            <h3>Vremenska napoved</h3>
+
+            <p><strong>Temperatura:</strong>
+                ${weather.temperature ?? "–"} °C
+            </p>
+
+            <p><strong>Verjetnost padavin:</strong>
+                ${weather.precipitation_probability ?? "–"} %
+            </p>
+
+            <p><strong>Količina padavin:</strong>
+                ${weather.precipitation ?? "–"} mm
+            </p>
+
+            <p><strong>Hitrost vetra:</strong>
+                ${weather.wind_speed ?? "–"} km/h
+            </p>
+        `;
+
+    } catch (error) {
+
+        if (currentSelection !== selectionId) {
+            return;
+        }
+
+        console.error("Napaka pri pridobivanju vremena:", error);
+
+        weatherDiv.textContent =
+            "Vremenske napovedi ni bilo mogoče pridobiti.";
     }
 }

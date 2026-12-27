@@ -3,6 +3,7 @@ from flask import Flask, render_template, jsonify, request, Response
 from services.football_service import (get_upcoming_matches,get_team_details,get_last_finished_round)
 from services.geocoding_service import (geocode_location)
 from services.xml_service import pripravi_arhiv, izvozi_xml
+from services.weather_service import get_weather
 import json 
 import traceback
 
@@ -192,6 +193,66 @@ def export_archive(format):
             "success": False,
             "error": "Nepodprt format."
         }), 400
+
+# Pridobivanje vremenske napovedi za izbrano tekmo
+@app.route("/api/weather")
+def weather():
+
+    try:
+        # Pridobimo parametre iz URL-ja
+        latitude = request.args.get("latitude", type=float)
+        longitude = request.args.get("longitude", type=float)
+        match_date = request.args.get("date")
+
+        # Preverimo, ali smo prejeli vse potrebne podatke
+        if latitude is None or longitude is None or not match_date:
+            return jsonify({
+                "success": False,
+                "error": "Manjkajo ali so neveljavni podatki za vremensko napoved."
+            }), 400
+
+        # Preverimo veljavnost koordinat
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            return jsonify({
+                "success": False,
+                "error": "Neveljavne koordinate."
+            }), 400
+
+        # Pokličemo funkcijo iz weather_service.py
+        weather_data = get_weather(
+            latitude,
+            longitude,
+            match_date
+        )
+
+        # Če vremenska napoved še ni na voljo
+        if weather_data is None:
+            return jsonify({
+                "success": True,
+                "available": False,
+                "message": "Vremenska napoved za izbrano tekmo še ni na voljo."
+            })
+
+        # Če smo uspešno pridobili vremenske podatke
+        return jsonify({
+            "success": True,
+            "available": True,
+            "weather": weather_data
+        })
+
+    except ValueError:
+        return jsonify({
+            "success": False,
+            "error": "Neveljavna oblika podatkov ali datuma."
+        }), 400
+
+    except Exception as error:
+        print("Napaka pri pridobivanju vremena:", error)
+
+        return jsonify({
+            "success": False,
+            "error": "Vremenske napovedi ni bilo mogoče pridobiti."
+        }), 500
 
 if __name__ == "__main__":
     app.run(debug=True)
