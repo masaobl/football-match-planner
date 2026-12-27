@@ -128,14 +128,13 @@ async function selectMatch(match) {
         const response = await fetch(
             "/api/stadium/"
             + match.home_team_id
-        );
-
+        ); 
 
         const data = await response.json();
 
 
         if (!data.success) {
-
+            console.error("Napaka:", data.error);
             selectedMatchDiv.innerHTML =
                 "<p>Napaka: "
                 + data.error
@@ -186,6 +185,6 @@ async function selectMatch(match) {
         selectedMatchDiv.innerHTML =
             "<p>Napaka pri pridobivanju stadiona.</p>";
 
-        console.error(error);
+        console.error("Napaka pri pridobivanju stadiona:",error);
     }
 }

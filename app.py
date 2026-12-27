@@ -4,6 +4,7 @@ from services.football_service import (get_upcoming_matches,get_team_details,get
 from services.geocoding_service import (geocode_location)
 from services.xml_service import pripravi_arhiv, izvozi_xml
 import json 
+import traceback
 
 app = Flask(__name__)
 
@@ -46,7 +47,13 @@ def matches():
 @app.route("/api/stadium/<int:team_id>")
 def stadium(team_id):
     try:
+        print("\n========== ISKANJE STADIONA ==========")
+        print("Team ID:", team_id)
+
         team = get_team_details(team_id)
+
+        print("Ekipa:", team["name"])
+        print("Stadion:", team["venue"])
 
         location = geocode_location(team["venue"],team["address"],team["country"])
 
@@ -66,6 +73,10 @@ def stadium(team_id):
             "display_name":location["display_name"]
         })
     except Exception as error:
+        
+        print("NAPAKA:", error)
+        traceback.print_exc()
+
         return jsonify({
             "success": False,
             "error": str(error)

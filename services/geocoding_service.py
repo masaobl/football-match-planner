@@ -9,7 +9,8 @@ USER_AGENT = "football-match-planner/1.0"
 
 STADIUM_ALIASES = {
     "Kingston Communications Stadium": "MKM Stadium, Hull",
-    "Coventry Building Society Arena": "Stadium Bowl, Coventry"
+    "Coventry Building Society Arena": "Stadium Bowl, Coventry",
+    "Sardegna Arena": "Unipol Domus, Cagliari"
 }
 #lru - least recently used, ko se predpomninik napolni se odstrani najdlje neuporaben rezultat
 @lru_cache(maxsize=200) #python dekorator, ki omogoča shranjevanje rezultatov funkcije v predpomnilnik; 200 pomeni da si funkcija lahko zapomni največ 200 različnih kombinacij vhodnih argumentov in njihovih rezultatov
@@ -47,6 +48,8 @@ def geocode_location(venue, address, country):#geokodiranje stadionov; če funkc
             "limit": 5
         }#limit 5 - največje število rezultatov za posamezen iskalni niz
 
+        print("\nIskanje:", search_text)
+
         response = requests.get(
             NOMINATIM_URL,
             headers=headers,
@@ -54,9 +57,13 @@ def geocode_location(venue, address, country):#geokodiranje stadionov; če funkc
             timeout=10 #cakanje na podatke
         )
 
+        print("HTTP status:", response.status_code)
+
         response.raise_for_status()
 #JSON v pythonov seznam slovarjev
         results = response.json()
+
+        print("Število rezultatov:", len(results))
 
         
 
@@ -65,7 +72,7 @@ def geocode_location(venue, address, country):#geokodiranje stadionov; če funkc
 
             if location.get("type") == "stadium":
 
-                
+                print("Najden stadion:", location.get("name"))
 
                 return {
                     "latitude": float(location["lat"]),
