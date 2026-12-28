@@ -1,9 +1,11 @@
 from flask import Flask, render_template, jsonify, request, Response
 #render_template je foo za prikaz HTML datotek
 from services.football_service import (get_upcoming_matches,get_team_details,get_last_finished_round)
-from services.geocoding_service import (geocode_location)
+from services.geocoding_service import (geocode_location, geocode_start_location)
 from services.xml_service import pripravi_arhiv, izvozi_xml
 from services.weather_service import get_weather
+from services.route_service import get_route
+import requests
 import json 
 import traceback
 
@@ -252,6 +254,101 @@ def weather():
         return jsonify({
             "success": False,
             "error": "Vremenske napovedi ni bilo mogoče pridobiti."
+        }), 500
+
+# Izračun poti od začetne lokacije do stadiona
+@app.route("/api/route")
+def route():
+
+    try:
+        # Pridobimo podatke iz URL-ja
+        start_location = request.args.get("start")
+        latitude = request.args.get("latitude", type=float)
+        longitude = request.args.get("longitude", type=float)
+
+        # Preverimo začetno lokacijo
+        if not start_location or not start_location.strip():
+            return jsonify({
+                "success": False,
+                "error": "Vnesite začetno lokacijo."
+            }), 400
+
+        # Preverimo, ali smo prejeli koordinate stadiona
+        if latitude is None or longitude is None:
+            return jsonify({
+                "success": False,
+                "error": "Manjkajo ali so neveljavne koordinate stadiona."
+            }), 400
+
+        # Preverimo veljavnost koordinat
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            return jsonify({
+                "success": False,
+                "error": "Neveljavne koordinate stadiona."
+            }), 400
+
+        print("\n========== IZRAČUN POTI ==========")
+
+        # Pridobimo koordinate začetne lokacije
+        start = geocode_start_location(start_location)
+
+        print("Začetna lokacija uspešno najdena.")
+
+        # Pripravimo slovar s koordinatami stadiona
+        stadium = {
+            "latitude": latitude,
+            "longitude": longitude
+        }
+
+        # Izračunamo pot
+        route_data = get_route(start, stadium)
+
+        print("Razdalja:", route_data["distance_km"], "km")
+        print("Trajanje:", route_data["duration_minutes"], "min")
+
+        # Vrnemo podatke frontendu
+        return jsonify({
+            "success": True,
+            "start_location": start["display_name"],
+            "distance_km": route_data["distance_km"],
+            "duration_minutes": route_data["duration_minutes"]
+        })
+    
+    except requests.exceptions.Timeout:
+
+        print("Prekoračen čas čakanja na odgovor API-ja.")
+
+        return jsonify({
+            "success": False,
+            "error": (
+                "Izračun poti traja predolgo. "
+                "Prosimo, poskusite ponovno."
+            )
+        }), 504
+
+    except requests.exceptions.RequestException as error:
+
+        print("Napaka pri komunikaciji z API:", error)
+
+        return jsonify({
+            "success": False,
+            "error": "Pri pridobivanju podatkov o poti je prišlo do napake."
+        }), 502
+
+    except ValueError as error:
+
+        return jsonify({
+            "success": False,
+            "error": str(error)
+        }), 400
+
+    except Exception as error:
+
+        print("Napaka pri izračunu poti:", error)
+
+        return jsonify({
+            "success": False,
+            "error": "Poti do stadiona ni bilo mogoče izračunati."
         }), 500
 
 if __name__ == "__main__":

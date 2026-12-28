@@ -1,7 +1,7 @@
 import requests
 import time
 from functools import lru_cache
-
+from threading import Lock
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 
@@ -12,6 +12,44 @@ STADIUM_ALIASES = {
     "Coventry Building Society Arena": "Stadium Bowl, Coventry",
     "Sardegna Arena": "Unipol Domus, Cagliari"
 }
+# Zaklep za preprečevanje sočasnih zahtev; preprečuje sočasno pošiljanje zahtev - ena nit čaka na lock
+nominatim_lock = Lock()
+
+# Čas začetka zadnje zahteve na nominatim
+last_request_time = 0
+
+
+# Skupna funkcija za pošiljanje zahtev na Nominatim
+def search_nominatim(params):
+# omogoča spreminjanje globalne spremenljivke, ki je definirana zunaj
+    global last_request_time
+
+    headers = {
+        "User-Agent": USER_AGENT
+    }
+
+    with nominatim_lock:#ob vstopu v ta blok se zaklep pridobi; ko se izvajanje with konca se spusti lock
+
+        # Izračunamo pretečen čas od zadnje zahteve - pretečen čas;monotonic omogoča merjenje pretečenega časa - monotona ura je namenjena merjenju pretečenega časa in se ne spremeni zaradi sprememb sistemske ure
+        elapsed = time.monotonic() - last_request_time
+
+        # Če še ni minilo 1,1 sekunde, počakamo
+        if elapsed < 1.1:
+            time.sleep(1.1 - elapsed)# sleep začasno ustavi izvajanje
+
+        last_request_time = time.monotonic() # posodobi se last request time
+
+        response = requests.get(
+            NOMINATIM_URL,
+            headers=headers,
+            params=params,
+            timeout=10
+        )
+
+    response.raise_for_status()
+#pretvori odgovor v python podatke
+    return response.json()
+
 #lru - least recently used, ko se predpomninik napolni se odstrani najdlje neuporaben rezultat
 @lru_cache(maxsize=200) #python dekorator, ki omogoča shranjevanje rezultatov funkcije v predpomnilnik; 200 pomeni da si funkcija lahko zapomni največ 200 različnih kombinacij vhodnih argumentov in njihovih rezultatov
 def geocode_location(venue, address, country):#geokodiranje stadionov; če funkcijo večkrat pokličemo s istimi argumenti, ne bo ponovno pošiljala http zahtev na nominatim ampak vrnila že shranjen rezultat
@@ -19,9 +57,7 @@ def geocode_location(venue, address, country):#geokodiranje stadionov; če funkc
     if not venue: #venue - ime stadiona
         raise Exception("Ime stadiona ni na voljo.")
 
-    headers = {
-        "User-Agent": USER_AGENT
-    }
+    
 
     # Pripravimo različne načine iskanja
     searches = []
@@ -50,18 +86,7 @@ def geocode_location(venue, address, country):#geokodiranje stadionov; če funkc
 
         print("\nIskanje:", search_text)
 
-        response = requests.get(
-            NOMINATIM_URL,
-            headers=headers,
-            params=params,
-            timeout=10 #cakanje na podatke
-        )
-
-        print("HTTP status:", response.status_code)
-
-        response.raise_for_status()
-#JSON v pythonov seznam slovarjev
-        results = response.json()
+        results = search_nominatim(params) 
 
         print("Število rezultatov:", len(results))
 
@@ -80,10 +105,46 @@ def geocode_location(venue, address, country):#geokodiranje stadionov; če funkc
                     "display_name": location["display_name"]
                 }
 
-        # Počakamo pred naslednjim poskusom
-        if search_text != searches[-1]:#s pogojem preverimo ali trenutni iskalni niz ni enak zadnjemu iskalnemu nizu
-            time.sleep(1.1)#če nismo pri zadnjem poskusu program počaka 1,1 sekunde
+    
 
     raise Exception(
         "Lokacije stadiona ni bilo mogoče najti."
     )
+
+# Pridobivanje koordinat začetne lokacije
+@lru_cache(maxsize=200)
+def geocode_start_location(start_location):
+
+    # Preverimo, ali je uporabnik vnesel lokacijo
+    if not start_location or not start_location.strip():
+        raise ValueError("Vnesite začetno lokacijo.")
+
+    # Odstranimo odvečne presledke
+    start_location = start_location.strip()
+
+    # Pripravimo parametre za Nominatim
+    params = {
+        "q": start_location,
+        "format": "jsonv2",
+        "featureType": "settlement",# omejitev iskanja na poseljena območja
+        "limit": 1
+    }
+
+    # Pridobimo rezultate
+    results = search_nominatim(params)
+
+    # Preverimo, ali je bila lokacija najdena
+    if not results:
+        raise ValueError(
+            "Začetne lokacije ni bilo mogoče najti."
+        )
+
+    # Izberemo prvi rezultat
+    location = results[0]
+
+    # Vrnemo koordinate in ime lokacije
+    return {
+        "latitude": float(location["lat"]),
+        "longitude": float(location["lon"]),
+        "display_name": location["display_name"]
+    }

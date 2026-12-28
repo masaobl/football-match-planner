@@ -3,6 +3,8 @@ const showMoreButton = document.getElementById("showMore");
 let allMatches = [];
 let showAll = false;
 let selectionId = 0;
+// Podatki o trenutno načrtovanem obisku tekme
+let visitPlan = null;
 
 const competition = document.getElementById("competition");
 
@@ -30,6 +32,12 @@ async function loadMatches() {
     // Počistimo podatke prejšnje tekme
     document.getElementById("selectedMatch").innerHTML = "";
     document.getElementById("weather").innerHTML = "";
+
+    // pocistimo podatke o visitplanu
+    visitPlan = null;
+
+    document.getElementById("routeSection").hidden = true;
+    document.getElementById("routeResult").textContent = "";
 
     const competitionCode = competition.value;
 
@@ -127,6 +135,14 @@ async function selectMatch(match) {
     const currentSelection = selectionId;
 
     document.getElementById("weather").innerHTML = "";
+
+    // Odstranimo podatke o prejšnji poti
+    visitPlan = null;
+
+    document.getElementById("routeSection").hidden = true;
+    document.getElementById("routeResult").textContent = "";
+    document.getElementById("routeButton").disabled = false;
+    document.getElementById("startLocation").disabled = false;
     selectedMatchDiv.innerHTML = `
         <p>
             Nalagam podatke o stadionu ...
@@ -194,6 +210,32 @@ async function selectMatch(match) {
                 ${data.longitude}
             </p>
         `;
+        // Ustvarimo načrt obiska izbrane tekme
+        visitPlan = {
+
+            match: {
+                id: match.id,
+                home_team: match.home_team,
+                away_team: match.away_team,
+                date: match.date
+            },
+
+            stadium: {
+                name: data.stadium,
+                address: data.address,
+                display_name: data.display_name,
+                latitude: data.latitude,
+                longitude: data.longitude
+            },
+
+            weather: null,
+
+            route: null
+        };
+
+        // Prikažemo obrazec za načrtovanje poti
+        document.getElementById("routeSection").hidden = false;
+
         await loadWeather(
             data.latitude,
             data.longitude,
@@ -250,6 +292,8 @@ async function loadWeather(latitude, longitude, date, currentSelection) {
 
         // Pridobimo vremenske podatke
         const weather = data.weather;
+        // Shranimo vremensko napoved v načrt obiska
+        visitPlan.weather = weather;
 
         // Prikažemo vremensko napoved
         weatherDiv.innerHTML = `
@@ -284,3 +328,144 @@ async function loadWeather(latitude, longitude, date, currentSelection) {
             "Vremenske napovedi ni bilo mogoče pridobiti.";
     }
 }
+// Izračun poti do izbranega stadiona
+async function loadRoute() {
+
+    const startInput = document.getElementById("startLocation");
+    const routeResult = document.getElementById("routeResult");
+    const routeButton = document.getElementById("routeButton");
+
+    const startLocation = startInput.value.trim();
+
+    // Preverimo vnos začetne lokacije
+    if (!startLocation) {
+        routeResult.textContent = "Vnesite začetno lokacijo.";
+        return;
+    }
+
+    // Preverimo, ali je visitplan izbran
+    if (!visitPlan) {
+        routeResult.textContent = "Najprej izberite tekmo.";
+        return;
+    }
+
+    // Zapomnimo si trenutno izbiro tekme
+    const currentSelection = selectionId;
+
+    visitPlan.route = null;
+    // Obvestilo uporabniku
+    routeResult.textContent = "Izračunavam pot...";
+
+    // Preprečimo večkratno pošiljanje zahtev
+    routeButton.disabled = true;
+    startInput.disabled = true;
+
+    try {
+
+        // Pripravimo parametre za endpoint
+        const params = new URLSearchParams({
+            start: startLocation,
+            latitude: visitPlan.stadium.latitude,
+            longitude: visitPlan.stadium.longitude
+        });
+
+        // Pošljemo zahtevo na Flask backend
+        const response = await fetch("/api/route?" + params);
+
+        const data = await response.json();
+
+        // Preverimo, ali je uporabnik izbral drugo tekmo
+        if (currentSelection !== selectionId) {
+            return;
+        }
+
+        // Preverimo uspešnost zahteve
+        if (!data.success) {
+            routeResult.textContent = "Napaka: " + data.error;
+            return;
+        }
+        // Shranimo podatke o poti v načrt obiska
+        visitPlan.route = {
+            start_location: data.start_location,
+            distance_km: data.distance_km,
+            duration_minutes: data.duration_minutes
+        };
+
+        // Pretvorimo minute v ure in minute
+        const hours = Math.floor(data.duration_minutes / 60);
+        const minutes = data.duration_minutes % 60;
+
+        // Pripravimo zapis trajanja vožnje
+        let duration;
+
+        if (hours > 0) {
+            duration = hours + " h " + minutes + " min";
+        } else {
+            duration = minutes + " min";
+        }
+
+        // Prikažemo rezultate
+        routeResult.innerHTML = `
+            <h4>Podatki o poti</h4>
+
+            <p>
+                <strong>Začetna lokacija:</strong>
+                <span id="routeStart"></span>
+            </p>
+
+            <p>
+                <strong>Razdalja:</strong>
+                ${data.distance_km} km
+            </p>
+
+            <p>
+                <strong>Predviden čas vožnje:</strong>
+                ${duration}
+            </p>
+        `;
+
+        document.getElementById("routeStart").textContent =
+            data.start_location;
+
+    } catch (error) {
+
+        if (currentSelection !== selectionId) {
+            return;
+        }
+
+        console.error("Napaka pri izračunu poti:", error);
+
+        routeResult.textContent =
+            "Poti do stadiona ni bilo mogoče izračunati.";
+
+    } finally {
+
+        // Ponovno omogočimo gumb in vnosno polje
+        if (currentSelection === selectionId) {
+            routeButton.disabled = false;
+            startInput.disabled = false;
+        }
+    }
+}
+// Oddaja obrazca za izračun poti
+document.getElementById("routeForm").addEventListener(
+    "submit",
+    function(event) {
+
+        event.preventDefault();
+
+        loadRoute();
+    }
+);
+// Ob spremembi začetne lokacije odstranimo prejšnjo pot
+document.getElementById("startLocation").addEventListener(
+    "input",
+    function() {
+
+        if (visitPlan) {
+            visitPlan.route = null;
+        }
+
+        document.getElementById("routeResult").textContent = "";
+    }
+);

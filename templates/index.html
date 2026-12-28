@@ -83,7 +83,33 @@
     </div>
 
     <div id="weather"></div>
-    
+
+    <!-- Načrtovanje poti do stadiona -->
+    <div id="routeSection" hidden>
+
+        <h3>Načrtovanje poti</h3>
+
+        <form id="routeForm">
+
+            <label for="startLocation">Začetna lokacija:</label>
+
+            <input
+                type="text"
+                id="startLocation"
+                placeholder="npr. Maribor, Slovenija"
+                required
+            >
+
+            <button type="submit" id="routeButton">
+                Izračunaj pot
+            </button>
+
+        </form>
+
+        <div id="routeResult" aria-live="polite"></div>
+
+    </div>
+
     <script
         src="{{ url_for('static', filename='app.js') }}">
     </script>
