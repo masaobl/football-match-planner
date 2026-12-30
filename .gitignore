@@ -22,3 +22,6 @@ instance/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# SQLite podatkovna baza
+instance/

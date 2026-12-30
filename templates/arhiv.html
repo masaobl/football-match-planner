@@ -17,6 +17,8 @@
 
     <h1>Arhiv nogometnih tekem</h1>
 
+    <div id="archiveWarning" class="warning" role="status" hidden></div>
+
     <a href="{{ url_for('index') }}">
         Nazaj na glavno stran
     </a>
@@ -98,7 +100,8 @@
     </table>
 
     <p>Data provided by football-data.org</p>
-
+    
+    <script src="{{ url_for('static', filename='warnings.js') }}" defer></script>
     <script src="{{ url_for('static', filename='arhiv.js') }}">
     </script>
 

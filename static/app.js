@@ -36,6 +36,11 @@ async function loadMatches() {
     // pocistimo podatke o visitplanu
     visitPlan = null;
 
+    // Skrijemo prejšnja opozorila
+    hideCacheWarning("matchesWarning");
+    hideCacheWarning("teamWarning");
+    hideCacheWarning("stadiumWarning");
+
     document.getElementById("routeSection").hidden = true;
     document.getElementById("routeResult").textContent = "";
 
@@ -60,6 +65,14 @@ async function loadMatches() {
             statusDiv.innerText = "Napaka: " + data.error;
             return;
         }
+        // Preverimo vir podatkov o tekmah
+        showCacheWarning(
+            "matchesWarning",
+            data.source,
+            data.updated_at,
+            "Nogometnih tekem trenutno ni mogoče osvežiti."
+        );
+
 
         if (data.matches.length === 0) {
             statusDiv.innerText = "Ni prihajajočih tekem.";
@@ -143,6 +156,10 @@ async function selectMatch(match) {
     document.getElementById("routeResult").textContent = "";
     document.getElementById("routeButton").disabled = false;
     document.getElementById("startLocation").disabled = false;
+
+    // Odstranimo opozorila prejšnje tekme
+    hideCacheWarning("teamWarning");
+    hideCacheWarning("stadiumWarning");
     selectedMatchDiv.innerHTML = `
         <p>
             Nalagam podatke o stadionu ...
@@ -173,6 +190,21 @@ async function selectMatch(match) {
 
             return;
         }
+        // Opozorilo za podatke o domači ekipi
+        showCacheWarning(
+            "teamWarning",
+            data.source,
+            data.updated_at,
+            "Podatkov o domači ekipi trenutno ni mogoče osvežiti."
+        );
+
+        // Opozorilo za koordinate stadiona
+        showCacheWarning(
+            "stadiumWarning",
+            data.location_source,
+            data.location_updated_at,
+            "Lokacije stadiona trenutno ni mogoče osvežiti."
+        );
 
 
         const date = new Date(match.date);

@@ -1,16 +1,19 @@
 from flask import Flask, render_template, jsonify, request, Response
 #render_template je foo za prikaz HTML datotek
-from services.football_service import (get_upcoming_matches,get_team_details,get_last_finished_round)
-from services.geocoding_service import (geocode_location, geocode_start_location)
+from services.football_service import (get_last_finished_round,get_matches_with_cache,get_team_with_cache,get_archive_with_cache)
+from services.geocoding_service import (geocode_location,get_stadium_with_cache, geocode_start_location)
 from services.xml_service import pripravi_arhiv, izvozi_xml
 from services.weather_service import get_weather
 from services.route_service import get_route
+from services.database import init_db
 import requests
 import json 
 import traceback
 
 app = Flask(__name__)
 
+# Inicializacija podatkovne baze
+init_db()
 
 @app.route("/")
 def index():
@@ -22,30 +25,59 @@ def arhiv():
     return render_template("arhiv.html")
 
 
-#pridobi scheduled tekme določene lige
+# Pridobivanje prihodnjih tekem izbrane lige
 @app.route("/api/matches")
 def matches():
-    competition = request.args.get(
-        "competition",
-        "PL"
-    )
 
     try:
-        match_list = get_upcoming_matches(
+
+        # Pridobimo oznako lige
+        competition = request.args.get("competition", "PL")
+
+        # Preverimo veljavnost lige
+        allowed_competitions = [
+            "PL", "PD", "BL1", "SA", "FL1", "CL"
+        ]
+
+        if competition not in allowed_competitions:
+            return jsonify({
+                "success": False,
+                "error": "Neveljavna liga."
+            }), 400
+
+        # Pridobimo tekme, vir in čas posodobitve
+        matches_data, source, updated_at = get_matches_with_cache(
             competition
         )
 
         return jsonify({
             "success": True,
-            "matches": match_list
+            "matches": matches_data,
+            "source": source,
+            "updated_at": updated_at
         })
 
-    except Exception as error:
+    except requests.RequestException as error:
+
+        print("Napaka pri pridobivanju tekem:", error)
+
         return jsonify({
             "success": False,
-            "error": str(error)
-        }), 500
+            "error": (
+                "Nogometni podatki trenutno niso na voljo. "
+                "Poskusite ponovno pozneje."
+            )
+        }), 502
 
+    except Exception as error:
+
+        print("Napaka:", error)
+
+        return jsonify({
+            "success": False,
+            "error": "Tekem ni bilo mogoče pridobiti."
+        }), 500
+    
 #pridobimo koordinate stadiona iz team id
 @app.route("/api/stadium/<int:team_id>")
 def stadium(team_id):
@@ -53,12 +85,14 @@ def stadium(team_id):
         print("\n========== ISKANJE STADIONA ==========")
         print("Team ID:", team_id)
 
-        team = get_team_details(team_id)
+        # Pridobimo podatke o ekipi iz API-ja ali SQLite
+        team, source, updated_at = get_team_with_cache(team_id)
 
         print("Ekipa:", team["name"])
         print("Stadion:", team["venue"])
 
-        location = geocode_location(team["venue"],team["address"],team["country"])
+        # Koordinate stadiona iz Nominatima ali SQLite
+        location, location_source, location_updated_at = get_stadium_with_cache(team)
 
         return jsonify({
             "success": True,
@@ -73,54 +107,107 @@ def stadium(team_id):
 
             "longitude":location["longitude"],
 
-            "display_name":location["display_name"]
+            "display_name":location["display_name"],
+
+            "source": source, #vir podatkov o ekipi
+            
+            "updated_at": updated_at, # zadnja posodobitev podatkov o ekipi
+
+            "location_source": location_source, # vir koordinat stadiona
+
+            "location_updated_at": location_updated_at # zadnja posodobitev koordinat
         })
+    
+    except requests.exceptions.Timeout:
+
+        print("Prekoračen čas čakanja na podatke o stadionu.")
+
+        return jsonify({
+            "success": False,
+            "error": (
+                "Pridobivanje podatkov traja predolgo. "
+                "Poskusite ponovno pozneje."
+            )
+        }), 504
+
+    except requests.exceptions.RequestException as error:
+
+        print("Napaka pri komunikaciji z API:", error)
+
+        return jsonify({
+            "success": False,
+            "error": (
+                "Podatki o stadionu trenutno niso na voljo. "
+                "Poskusite ponovno pozneje."
+            )
+        }), 502
+
     except Exception as error:
-        
+
         print("NAPAKA:", error)
         traceback.print_exc()
 
         return jsonify({
             "success": False,
-            "error": str(error)
+            "error": "Podatkov o stadionu ni bilo mogoče pridobiti."
         }), 500
 
-# Pridobivanje tekem zadnjega zaključenega kroga
+# Pridobivanje arhiva zadnjega zaključenega kroga
 @app.route("/api/archive")
 def archive():
 
-    competition = request.args.get(
-        "competition",
-        "PL"
-    )
-
-    allowed_leagues = ["PL", "PD", "BL1", "SA", "FL1"]
-
-    if competition not in allowed_leagues:
-        return jsonify({
-            "success": False,
-            "error": "Liga ni podprta."
-        }), 400
-
     try:
 
-        # Pridobivanje zadnjega zaključenega kroga
-        result = get_last_finished_round(competition)
+        # Pridobimo izbrano ligo
+        competition = request.args.get("competition", "PL")
 
-        # Obdelava podatkov preko XML
-        povezane_tekme = pripravi_arhiv(
-            result["matches"]
+        # Preverimo veljavnost lige
+        allowed_competitions = [
+            "PL", "PD", "BL1", "SA", "FL1"
+        ]
+
+        if competition not in allowed_competitions:
+            return jsonify({
+                "success": False,
+                "error": "Neveljavna liga."
+            }), 400
+
+        # Pridobimo arhiv iz API-ja ali SQLite
+        archive_data, source, updated_at = get_archive_with_cache(
+            competition
         )
 
+        # Pridobimo številko kroga in seznam tekem
+        round_number = archive_data["round"]
+        matches = archive_data["matches"]
+
+        # Obdelava podatkov s pomočjo XML
+        archive_matches = pripravi_arhiv(matches)
+
+        # Vrnemo podatke frontendu
         return jsonify({
             "success": True,
-            "round": result["round"],
-            "matches": povezane_tekme
+            "round": round_number,
+            "matches": archive_matches,
+            "source": source,
+            "updated_at": updated_at
         })
+
+    except requests.RequestException as error:
+
+        print("Napaka pri pridobivanju arhiva:", error)
+
+        return jsonify({
+            "success": False,
+            "error": (
+                "Arhiv tekem trenutno ni na voljo. "
+                "Poskusite ponovno pozneje."
+            )
+        }), 502
 
     except Exception as error:
 
-        print("Napaka pri pridobivanju arhiva:", error)
+        print("Napaka pri obdelavi arhiva:", error)
 
         return jsonify({
             "success": False,

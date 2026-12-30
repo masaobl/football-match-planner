@@ -49,6 +49,8 @@ exportJSON.addEventListener("click", function () {
 async function loadArchive() {
 
     const competitionCode = competition.value;
+    // Odstranimo prejšnje opozorilo
+    hideCacheWarning("archiveWarning");
 
     statusDiv.innerText = "Nalagam rezultate ...";
 
@@ -83,6 +85,13 @@ async function loadArchive() {
 
             return;
         }
+        // Preverimo vir podatkov o arhivu
+        showCacheWarning(
+            "archiveWarning",
+            data.source,
+            data.updated_at,
+            "Arhiva tekem trenutno ni mogoče osvežiti."
+        );
 
         if (data.matches.length === 0) {
 

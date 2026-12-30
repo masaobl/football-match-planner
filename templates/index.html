@@ -66,6 +66,8 @@
 
     <h2>Prihajajoče tekme</h2>
 
+    <div id="matchesWarning" class="warning" role="status" hidden></div>
+
     <div id="status">
         Izberi ligo.
     </div>
@@ -77,6 +79,10 @@
     </button>
 
     <h2>Izbrana tekma</h2>
+
+    <div id="teamWarning" class="warning" role="status" hidden></div>
+
+    <div id="stadiumWarning" class="warning" role="status" hidden></div>
 
     <div id="selectedMatch">
         Tekma še ni izbrana.
@@ -110,6 +116,7 @@
 
     </div>
 
+    <script src="{{ url_for('static', filename='warnings.js') }}" defer></script>
     <script
         src="{{ url_for('static', filename='app.js') }}">
     </script>

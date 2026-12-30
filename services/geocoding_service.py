@@ -2,10 +2,14 @@ import requests
 import time
 from functools import lru_cache
 from threading import Lock
+from services.database import save_cache, get_cache
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 
 USER_AGENT = "football-match-planner/1.0"
+
+# Veljavnost predpomnilnika koordinat stadionov - 30 dni
+STADIUM_CACHE_SECONDS = 30 * 24 * 60 * 60
 
 STADIUM_ALIASES = {
     "Kingston Communications Stadium": "MKM Stadium, Hull",
@@ -50,9 +54,8 @@ def search_nominatim(params):
 #pretvori odgovor v python podatke
     return response.json()
 
-#lru - least recently used, ko se predpomninik napolni se odstrani najdlje neuporaben rezultat
-@lru_cache(maxsize=200) #python dekorator, ki omogoča shranjevanje rezultatov funkcije v predpomnilnik; 200 pomeni da si funkcija lahko zapomni največ 200 različnih kombinacij vhodnih argumentov in njihovih rezultatov
-def geocode_location(venue, address, country):#geokodiranje stadionov; če funkcijo večkrat pokličemo s istimi argumenti, ne bo ponovno pošiljala http zahtev na nominatim ampak vrnila že shranjen rezultat
+
+def geocode_location(venue, address, country):#geokodiranje stadionov;
 #pridobivanje geografske koordinate prek Nominatim, ki uporablja OpenStreetMap
     if not venue: #venue - ime stadiona
         raise Exception("Ime stadiona ni na voljo.")
@@ -112,7 +115,7 @@ def geocode_location(venue, address, country):#geokodiranje stadionov; če funkc
     )
 
 # Pridobivanje koordinat začetne lokacije
-@lru_cache(maxsize=200)
+@lru_cache(maxsize=200)#lru - least recently used, ko se predpomninik napolni se odstrani najdlje neuporaben rezultat;#python dekorator, ki omogoča shranjevanje rezultatov funkcije v predpomnilnik; 200 pomeni da si funkcija lahko zapomni največ 200 različnih kombinacij vhodnih argumentov in njihovih rezultatov
 def geocode_start_location(start_location):
 
     # Preverimo, ali je uporabnik vnesel lokacijo
@@ -148,3 +151,77 @@ def geocode_start_location(start_location):
         "longitude": float(location["lon"]),
         "display_name": location["display_name"]
     }
+
+# Pridobivanje koordinat stadiona s predpomnjenjem
+def get_stadium_with_cache(team):
+
+    # Ustvarimo ključ na podlagi ID-ja ekipe; kljuc pomeni trenutno znanega domacecga stadiona ekipe z idjem id
+    key = f"stadium_{team['id']}"
+
+    # Podatki, ki jih uporabljamo za iskanje stadiona
+    search = {
+        "venue": team["venue"],
+        "address": team["address"],
+        "country": team["country"],
+        "alias": STADIUM_ALIASES.get(team["venue"])
+    }
+
+    # Preverimo, ali podatki obstajajo v SQLite
+    cached = get_cache(key)
+
+    # Če so se podatki o stadionu spremenili,
+    # ne uporabimo prejšnjih koordinat
+    if cached and cached["data"]["search"] != search:
+        cached = None
+
+    # Če so koordinate mlajše od 30 dni
+    if cached and time.time() - cached["updated_at"] < STADIUM_CACHE_SECONDS:
+
+        print("Koordinate stadiona pridobljene iz SQLite.")
+
+        return (
+            cached["data"]["location"],
+            "cache",
+            cached["updated_at"]
+        )
+
+    # Poskusimo pridobiti koordinate iz Nominatima
+    try:
+
+        print("Pridobivanje koordinat iz Nominatim API-ja.")
+
+        location = geocode_location(
+            team["venue"],
+            team["address"],
+            team["country"]
+        )
+
+    except requests.RequestException as error:
+
+        print("Napaka Nominatim API:", error)
+
+        # Če nimamo shranjenih koordinat
+        if cached is None:
+            raise
+
+        # Uporabimo starejše koordinate
+        print("Uporabljam starejše koordinate iz SQLite.")
+
+        return (
+            cached["data"]["location"],
+            "stale",
+            cached["updated_at"]
+        )
+
+    # Pripravimo podatke za shranjevanje
+    stadium_data = {
+        "search": search,
+        "location": location
+    }
+
+    # Shranimo podatke v SQLite
+    save_cache(key, stadium_data)
+
+    print("Koordinate stadiona shranjene v SQLite.")
+
+    return location, "api", int(time.time())
