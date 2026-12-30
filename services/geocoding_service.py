@@ -4,6 +4,10 @@ from functools import lru_cache
 from threading import Lock
 from services.database import save_cache, get_cache
 
+# Izjema, kadar koordinat stadiona ni mogoče pridobiti
+class StadiumNotFoundError(Exception):# exception - dedujemo lastnosti in funkcionalnosti pythonovega razreda Exception
+    pass # ne dodajamo nobenih novih metod ali lastnosti
+
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 
 USER_AGENT = "football-match-planner/1.0"
@@ -58,7 +62,7 @@ def search_nominatim(params):
 def geocode_location(venue, address, country):#geokodiranje stadionov;
 #pridobivanje geografske koordinate prek Nominatim, ki uporablja OpenStreetMap
     if not venue: #venue - ime stadiona
-        raise Exception("Ime stadiona ni na voljo.")
+        raise StadiumNotFoundError("Ime stadiona ni na voljo.")
 
     
 
@@ -109,10 +113,10 @@ def geocode_location(venue, address, country):#geokodiranje stadionov;
                 }
 
     
-
-    raise Exception(
-        "Lokacije stadiona ni bilo mogoče najti."
-    )
+# sprožimo izjemo
+    raise StadiumNotFoundError(
+    "Koordinat stadiona ni bilo mogoče pridobiti."
+)
 
 # Pridobivanje koordinat začetne lokacije
 @lru_cache(maxsize=200)#lru - least recently used, ko se predpomninik napolni se odstrani najdlje neuporaben rezultat;#python dekorator, ki omogoča shranjevanje rezultatov funkcije v predpomnilnik; 200 pomeni da si funkcija lahko zapomni največ 200 različnih kombinacij vhodnih argumentov in njihovih rezultatov

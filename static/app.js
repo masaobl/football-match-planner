@@ -146,20 +146,22 @@ function displayMatches() {
 async function selectMatch(match) {
     selectionId++;
     const currentSelection = selectionId;
-
+    //skrijemo vremensko napoved
     document.getElementById("weather").innerHTML = "";
-
+    document.getElementById("weather").hidden = true;
     // Odstranimo podatke o prejšnji poti
     visitPlan = null;
-
+    //skrijemo nacrtovanje poti
     document.getElementById("routeSection").hidden = true;
     document.getElementById("routeResult").textContent = "";
+
     document.getElementById("routeButton").disabled = false;
     document.getElementById("startLocation").disabled = false;
 
     // Odstranimo opozorila prejšnje tekme
     hideCacheWarning("teamWarning");
     hideCacheWarning("stadiumWarning");
+
     selectedMatchDiv.innerHTML = `
         <p>
             Nalagam podatke o stadionu ...
@@ -209,39 +211,44 @@ async function selectMatch(match) {
 
         const date = new Date(match.date);
 
+        let coordinatesHTML = "";
+
+        if (data.coordinates_available) {
+            coordinatesHTML = `
+                <p><strong>Latitude:</strong> ${data.latitude}</p>
+                <p><strong>Longitude:</strong> ${data.longitude}</p>
+            `;
+        }
 
         selectedMatchDiv.innerHTML = `
-            <h3>
-                ${match.home_team}
-                -
-                ${match.away_team}
-            </h3>
+            <h3 id="matchTeams"></h3>
 
             <p>
-                Datum:
+                <strong>Datum:</strong>
                 ${date.toLocaleString("sl-SI")}
             </p>
 
             <p>
-                Stadion:
-                ${data.stadium}
+                <strong>Stadion:</strong>
+                <span id="stadiumName"></span>
             </p>
 
             <p>
-                Naslov:
-                ${data.address}
+                <strong>Naslov kluba:</strong>
+                <span id="stadiumAddress"></span>
             </p>
 
-            <p>
-                Latitude:
-                ${data.latitude}
-            </p>
-
-            <p>
-                Longitude:
-                ${data.longitude}
-            </p>
+            ${coordinatesHTML}
         `;
+
+        document.getElementById("matchTeams").textContent =
+            match.home_team + " - " + match.away_team;
+
+        document.getElementById("stadiumName").textContent =
+            data.stadium || "Ni podatka";
+
+        document.getElementById("stadiumAddress").textContent =
+            data.address || "Ni podatka";
         // Ustvarimo načrt obiska izbrane tekme
         visitPlan = {
 
@@ -256,6 +263,7 @@ async function selectMatch(match) {
                 name: data.stadium,
                 address: data.address,
                 display_name: data.display_name,
+                coordinates_available: data.coordinates_available,
                 latitude: data.latitude,
                 longitude: data.longitude
             },
@@ -264,10 +272,23 @@ async function selectMatch(match) {
 
             route: null
         };
+        // Če koordinat stadiona ni bilo mogoče pridobiti
+        if (!data.coordinates_available) {
 
+            const warning = document.getElementById("stadiumWarning");
+
+            warning.textContent =
+                "⚠️ Koordinat stadiona ni bilo mogoče pridobiti.";
+
+            warning.hidden = false;
+
+            return;
+        }
+        // Prikažemo vremensko napoved
+        document.getElementById("weather").hidden = false;
         // Prikažemo obrazec za načrtovanje poti
         document.getElementById("routeSection").hidden = false;
-
+        //pridobimo vremensko napoved
         await loadWeather(
             data.latitude,
             data.longitude,
@@ -378,6 +399,11 @@ async function loadRoute() {
     // Preverimo, ali je visitplan izbran
     if (!visitPlan) {
         routeResult.textContent = "Najprej izberite tekmo.";
+        return;
+    }
+    if (!visitPlan.stadium.coordinates_available) {
+        routeResult.textContent =
+            "Izračun poti brez koordinat stadiona ni mogoč.";
         return;
     }
 

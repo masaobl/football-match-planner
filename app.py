@@ -1,7 +1,7 @@
 from flask import Flask, render_template, jsonify, request, Response
 #render_template je foo za prikaz HTML datotek
 from services.football_service import (get_last_finished_round,get_matches_with_cache,get_team_with_cache,get_archive_with_cache)
-from services.geocoding_service import (geocode_location,get_stadium_with_cache, geocode_start_location)
+from services.geocoding_service import (geocode_location,get_stadium_with_cache, geocode_start_location,StadiumNotFoundError)
 from services.xml_service import pripravi_arhiv, izvozi_xml
 from services.weather_service import get_weather
 from services.route_service import get_route
@@ -78,49 +78,69 @@ def matches():
             "error": "Tekem ni bilo mogoče pridobiti."
         }), 500
     
-#pridobimo koordinate stadiona iz team id
+# Pridobivanje podatkov in koordinat stadiona
 @app.route("/api/stadium/<int:team_id>")
 def stadium(team_id):
+
     try:
+
         print("\n========== ISKANJE STADIONA ==========")
         print("Team ID:", team_id)
 
-        # Pridobimo podatke o ekipi iz API-ja ali SQLite
+        # Pridobimo podatke o ekipi
         team, source, updated_at = get_team_with_cache(team_id)
 
         print("Ekipa:", team["name"])
         print("Stadion:", team["venue"])
 
-        # Koordinate stadiona iz Nominatima ali SQLite
-        location, location_source, location_updated_at = get_stadium_with_cache(team)
-
-        return jsonify({
-            "success": True,
-
+        # Osnovni podatki o stadionu
+        result = {
+            "success": True, #vrne ekipo
             "team": team["name"],
-
             "stadium": team["venue"],
-
             "address": team["address"],
 
-            "latitude":location["latitude"],
+            "source": source, #source za ekipo
+            "updated_at": updated_at, #updated za ekipo
 
-            "longitude":location["longitude"],
+            "coordinates_available": False,
+            "latitude": None,
+            "longitude": None,
+            "display_name": None,
+            "location_source": None,
+            "location_updated_at": None
+        }
 
-            "display_name":location["display_name"],
+        # Poskusimo pridobiti še koordinate stadiona
+        try:
 
-            "source": source, #vir podatkov o ekipi
-            
-            "updated_at": updated_at, # zadnja posodobitev podatkov o ekipi
+            location, location_source, location_updated_at = (
+                get_stadium_with_cache(team)
+            )
 
-            "location_source": location_source, # vir koordinat stadiona
+            result["coordinates_available"] = True
 
-            "location_updated_at": location_updated_at # zadnja posodobitev koordinat
-        })
-    
+            result["latitude"] = location["latitude"]
+            result["longitude"] = location["longitude"]
+            result["display_name"] = location["display_name"]
+
+            result["location_source"] = location_source
+            result["location_updated_at"] = location_updated_at
+
+        except (StadiumNotFoundError, requests.RequestException) as error:
+
+            print("Koordinat ni bilo mogoče pridobiti:", error)
+
+            result["message"] = (
+                "Koordinat stadiona ni bilo mogoče pridobiti."
+            )
+
+        # Vrnemo vse razpoložljive podatke v obliki jsona
+        return jsonify(result)
+
     except requests.exceptions.Timeout:
 
-        print("Prekoračen čas čakanja na podatke o stadionu.")
+        print("Prekoračen čas čakanja na podatke o ekipi.")
 
         return jsonify({
             "success": False,
@@ -151,7 +171,7 @@ def stadium(team_id):
             "success": False,
             "error": "Podatkov o stadionu ni bilo mogoče pridobiti."
         }), 500
-
+    
 # Pridobivanje arhiva zadnjega zaključenega kroga
 @app.route("/api/archive")
 def archive():

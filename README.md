@@ -22,7 +22,7 @@ Znotraj /footballRabbitMQ se nahaja osma naloga
 # Vzpovstavitev okolja
 
 Aktiviraj virtualno okolje znotraj root projekta s: python -m venv .venv 
-Nato ga aktiviraj s : .\.venv\Scripts\Activate.ps1
+Nato ga aktiviraj s : .\.venv\Scripts\Activate.ps1 (ta vrstica je dovolj če je treba samo aktivirati obstoječe okolje; torej najprej: deactivate nato pa .\....)
 
 # Namestitev knjižnic
 Ko je .venv aktiviran naredimo: pip install -r requirements.txt
