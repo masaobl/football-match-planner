@@ -5,6 +5,8 @@ let showAll = false;
 let selectionId = 0;
 // Podatki o trenutno načrtovanem obisku tekme
 let visitPlan = null;
+// Spremljanje pridobivanja vremenske napovedi;uspešno zaključena operacija brez uporabne vrednosti; počakamo na zakljucek pridobivanje vremena
+let weatherRequest = Promise.resolve();
 
 const competition = document.getElementById("competition");
 
@@ -164,7 +166,7 @@ async function selectMatch(match) {
 
     selectedMatchDiv.innerHTML = `
         <p>
-            Nalagam podatke o stadionu ...
+            Nalagam podatke o tekmi ...
         </p>
     `;
 
@@ -270,7 +272,9 @@ async function selectMatch(match) {
 
             weather: null,
 
-            route: null
+            route: null,
+
+            recommendations: null
         };
         // Če koordinat stadiona ni bilo mogoče pridobiti
         if (!data.coordinates_available) {
@@ -288,13 +292,15 @@ async function selectMatch(match) {
         document.getElementById("weather").hidden = false;
         // Prikažemo obrazec za načrtovanje poti
         document.getElementById("routeSection").hidden = false;
-        //pridobimo vremensko napoved
-        await loadWeather(
+        // Pridobimo vremensko napoved
+        weatherRequest = loadWeather(
             data.latitude,
             data.longitude,
             match.date,
             currentSelection
         );
+
+        await weatherRequest;
 
     } catch (error) {
         if (currentSelection !== selectionId) {
@@ -409,8 +415,9 @@ async function loadRoute() {
 
     // Zapomnimo si trenutno izbiro tekme
     const currentSelection = selectionId;
-
+//odstranimo prejsnjo pot in priporocila
     visitPlan.route = null;
+    visitPlan.recommendations = null;
     // Obvestilo uporabniku
     routeResult.textContent = "Izračunavam pot...";
 
@@ -463,6 +470,7 @@ async function loadRoute() {
         }
 
         // Prikažemo rezultate
+        // Prikažemo rezultate izračuna poti
         routeResult.innerHTML = `
             <h4>Podatki o poti</h4>
 
@@ -480,10 +488,21 @@ async function loadRoute() {
                 <strong>Predviden čas vožnje:</strong>
                 ${duration}
             </p>
+
+            <button type="button" id="planButton">
+                Pripravi načrt obiska
+            </button>
+
+            <div id="planResult" aria-live="polite"></div>
         `;
 
         document.getElementById("routeStart").textContent =
             data.start_location;
+        // Ob kliku pripravimo načrt obiska
+        document.getElementById("planButton").addEventListener(
+            "click",
+            loadVisitPlan
+        );
 
     } catch (error) {
 
@@ -515,15 +534,177 @@ document.getElementById("routeForm").addEventListener(
         loadRoute();
     }
 );
-// Ob spremembi začetne lokacije odstranimo prejšnjo pot
+// Ob spremembi začetne lokacije odstranimo pot in priporočila
 document.getElementById("startLocation").addEventListener(
     "input",
     function() {
 
         if (visitPlan) {
             visitPlan.route = null;
+            visitPlan.recommendations = null;
         }
 
         document.getElementById("routeResult").textContent = "";
     }
 );
+
+// Priprava načrta obiska preko poimenovane cevi
+async function loadVisitPlan() {
+
+    const button = document.getElementById("planButton");
+    const result = document.getElementById("planResult");
+
+    // Preverimo, ali je pot že izračunana
+    if (!visitPlan || !visitPlan.route) {
+        result.textContent = "Najprej izračunajte pot do stadiona.";
+        return;
+    }
+
+    // Zapomnimo si trenutno izračunano pot
+    const route = visitPlan.route;
+    // Odstranimo prejšnja priporočila
+    visitPlan.recommendations = null;
+
+    // Omogoča prekinitev HTTP zahteve (asinhronih operacij, kot je HTTP zahteva fetch)
+    const controller = new AbortController();
+
+    let timeoutId;
+    // Preprečimo večkratno pošiljanje zahtev
+    button.disabled = true;
+
+    result.textContent = "Pripravljam načrt obiska...";
+
+    try {
+
+        // Počakamo na zaključek pridobivanja vremena
+        await weatherRequest;
+
+        // Preverimo, ali je uporabnik medtem spremenil pot ali tekmo
+        if (visitPlan?.route !== route) {
+            return;
+        }
+        // Prekinemo zahtevo, če traja več kot 10 sekund
+        timeoutId = setTimeout(function() {//po 10 sekundah izvede controller.abort()
+            controller.abort();
+        }, 10000);
+
+        // Pošljemo podatke na Flask backend
+        const response = await fetch("/api/visit-plan", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify(visitPlan),
+
+            signal: controller.signal
+        });
+        
+
+        // Preberemo odgovor strežnika
+        const data = await response.json();
+
+        // Preverimo, ali je načrt še vedno aktualen
+        if (visitPlan?.route !== route) {
+            return;
+        }
+
+        // Preverimo uspešnost zahteve
+        if (!response.ok || !data.success) {
+
+            result.textContent =
+                data.error || "Načrta ni bilo mogoče pripraviti.";
+
+            return;
+        }
+
+        // Shranimo priporočila v načrt obiska
+        visitPlan.recommendations = data.data;
+
+        // ZAČASNO - preverjanje celotnega objekta
+        //console.log("Celoten načrt obiska:", JSON.stringify(visitPlan, null, 2));
+        // Prikažemo načrt obiska
+        displayVisitPlan(visitPlan.recommendations, result);
+
+    } catch (error) {
+
+        // Preverimo, ali je uporabnik spremenil pot ali tekmo
+        if (visitPlan?.route !== route) {
+            return;
+        }
+
+        console.error("Napaka pri pripravi načrta:", error);
+
+        // Preverimo, ali je bila zahteva prekinjena
+        if (error.name === "AbortError") {//čaasovna prekoracitev
+
+            result.textContent =
+                "Priprava načrta obiska traja predolgo. Poskusite ponovno.";
+
+        } else {
+
+            result.textContent =
+                "Načrta obiska ni bilo mogoče pripraviti. Poskusite ponovno.";
+        }
+
+    } finally {
+
+        // Odstranimo časovno omejitev
+        clearTimeout(timeoutId);
+
+        // Ponovno omogočimo gumb
+        button.disabled = false;
+    }
+}
+// Prikaz priporočenega načrta obiska
+function displayVisitPlan(plan, result) {
+
+    // Pretvorimo prejete datume (pipe server vrne v ISO obliki: 2027-01-15T13:42:00+00:00)
+    const departure = new Date(plan.recommended_departure);
+    const arrival = new Date(plan.recommended_arrival);
+
+    // Prikažemo osnovne podatke načrta
+    result.innerHTML = `
+        <h3>Priporočen načrt obiska</h3>
+
+        <p>
+            <strong>Priporočen odhod:</strong>
+            ${departure.toLocaleString("sl-SI")}
+        </p>
+
+        <p>
+            <strong>Priporočen prihod:</strong>
+            ${arrival.toLocaleString("sl-SI")}
+        </p>
+
+        <p>
+            <strong>Časovna rezerva:</strong>
+            ${Number(plan.travel_buffer_minutes)} min
+        </p>
+
+        <p>
+            <small>
+                Časi so prikazani v časovnem pasu naprave.
+            </small>
+        </p>
+
+        <h4>Opozorila in priporočila</h4>
+
+        <ul></ul>
+    `;
+
+    // Pridobimo seznam za prikaz opozoril
+    const warningsList = result.querySelector("ul");
+
+    // Dodamo posamezna opozorila
+    for (const warning of plan.warnings) {
+
+        const item = document.createElement("li");
+
+        item.textContent = warning;
+
+        warningsList.appendChild(item);
+    }
+}

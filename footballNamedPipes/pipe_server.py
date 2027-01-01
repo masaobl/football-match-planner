@@ -1,12 +1,20 @@
 import json
+import os
 from datetime import datetime, timedelta #za računanje časa odhoda in prihoda
 from multiprocessing.connection import Listener #ustvari server ki čaka na povezave prek named pipe
+from pathlib import Path
+from dotenv import load_dotenv
 
-#json potrebujemo za pretvarjanje podatkov med Python objekti in JSON
-#ime poimenovane cevi - \\.\pipe ...
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
 PIPE_ADDRESS = r"\\.\pipe\football_match_planner"
-#auth key v obliki bytes; preprosti avtentikacijski ključ, s katerim server preveri ali se nanj povezuje pričakovani klient
-AUTH_KEY = b"football-planner"
+
+auth_key = os.getenv("PIPE_AUTH_KEY")
+
+if not auth_key:
+    raise RuntimeError("PIPE_AUTH_KEY manjka v .env datoteki.")
+
+AUTH_KEY = auth_key.encode("utf-8")
 
 
 def calculate_visit_plan(data):
@@ -38,7 +46,7 @@ def calculate_visit_plan(data):
     #opozorila glede vremena
     warnings = []
 
-    weather = data.get("weather", {})
+    weather = data.get("weather") or {}
 
     temperature = weather.get("temperature")
     precipitation = weather.get("precipitation_probability")
@@ -55,7 +63,7 @@ def calculate_visit_plan(data):
 
     if route_duration >= 360:
         warnings.append(
-            "Pot je daljša od šestih ur."
+            "Predvidena vožnja traja šest ur ali več."
         )
 
     warnings.append(
@@ -110,12 +118,21 @@ def main():
                     "success": False,
                     "error": str(exc)
                 }
+        
+            # Pošljemo odgovor klientu
+            try:
                 #dict -> json string -> utf bytes -> named pipe
-            connection.send_bytes(
-                json.dumps(response).encode("utf-8")
-            )
+                connection.send_bytes(
+                    json.dumps(response).encode("utf-8")
+                )
 
-            connection.close()
+            except OSError as error:
+
+                print("Klient je prekinil povezavo:", error)
+
+            finally:
+
+                connection.close()
 
 
 if __name__ == "__main__":

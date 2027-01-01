@@ -22,10 +22,12 @@ Znotraj /footballRabbitMQ se nahaja osma naloga
 # Vzpovstavitev okolja
 
 Aktiviraj virtualno okolje znotraj root projekta s: python -m venv .venv 
-Nato ga aktiviraj s : .\.venv\Scripts\Activate.ps1 (ta vrstica je dovolj če je treba samo aktivirati obstoječe okolje; torej najprej: deactivate nato pa .\....)
+Nato ga aktiviraj s : .\.venv\Scripts\Activate.ps1 (ta vrstica je dovolj če je treba samo aktivirati obstoječe okolje; torej najprej: deactivate nato pa .\.venv\Scripts\Activate.ps1 )
 
 # Namestitev knjižnic
 Ko je .venv aktiviran naredimo: pip install -r requirements.txt
 
-# Zagon
-v root naredimo pyton app.py
+# Zagon projekta
+V vseh terminalih moremo biti v root direktoriju (football-match-planner) in imeti v tem direktoriju zagnano virtualno okolje (.venv)
+V enem terminalu iz root direktorija naredimo: python app.py
+V drugem terminalu iz root direktorija naredimo za zagon poimenovane cevi serverja: python .\footballNamedPipes\pipe_server.py

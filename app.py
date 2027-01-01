@@ -6,6 +6,7 @@ from services.xml_service import pripravi_arhiv, izvozi_xml
 from services.weather_service import get_weather
 from services.route_service import get_route
 from services.database import init_db
+from footballNamedPipes.pipe_client import send_visit_data
 import requests
 import json 
 import traceback
@@ -456,6 +457,131 @@ def route():
         return jsonify({
             "success": False,
             "error": "Poti do stadiona ni bilo mogoče izračunati."
+        }), 500
+
+# Priprava podatkov za komunikacijo preko poimenovane cevi
+def prepare_pipe_data(visit_plan):
+
+    # Pridobimo posamezne dele načrta obiska
+    match = visit_plan["match"]
+    stadium = visit_plan["stadium"]
+    route = visit_plan["route"]
+
+    # Vremenska napoved ni vedno na voljo
+    weather = visit_plan.get("weather") or {}
+
+    # Pripravimo podatke za pipe_server
+    pipe_data = {
+        "home_team": match["home_team"],
+        "away_team": match["away_team"],
+        "stadium": stadium["name"],
+        "kickoff": match["date"],
+
+        "route_duration_minutes": route["duration_minutes"],
+
+        "weather": {
+            "temperature": weather.get("temperature"),
+            "precipitation_probability":
+                weather.get("precipitation_probability")
+        }
+    }
+
+    return pipe_data
+
+# Priprava načrta obiska preko poimenovane cevi
+@app.route("/api/visit-plan", methods=["POST"])# post ker posredujemo objekt z več vgnezdenih objektov, posredujemo v telesu HTTP zahteve v obliki JSON
+def create_visit_plan():
+
+    try:
+
+        # Prejmemo JSON podatke iz frontenda in se pretvori g python podatke
+        visit_plan = request.get_json(silent=True)#omogoča, da ob neveljavnem JSON dobimo None in sami pripravimo razumljivo obvestilo uporabniku
+
+        # Preverimo, ali smo prejeli podatke
+        if not isinstance(visit_plan, dict) or not visit_plan:
+            return jsonify({
+                "success": False,
+                "error": "Podatki o obisku niso bili posredovani."
+            }), 400
+
+        # Preverimo, ali je uporabnik izbral tekmo
+        if not visit_plan.get("match"):
+            return jsonify({
+                "success": False,
+                "error": "Najprej izberite nogometno tekmo."
+            }), 400
+
+        # Preverimo podatke o stadionu
+        if not visit_plan.get("stadium"):
+            return jsonify({
+                "success": False,
+                "error": "Podatki o stadionu niso na voljo."
+            }), 400
+
+        # Preverimo, ali je uporabnik izračunal pot
+        if not visit_plan.get("route"):
+            return jsonify({
+                "success": False,
+                "error": "Najprej izračunajte pot do stadiona."
+            }), 400
+
+        # Pripravimo podatke za poimenovano cev
+        pipe_data = prepare_pipe_data(visit_plan)
+
+        # Preverimo trajanje vožnje
+        duration = pipe_data["route_duration_minutes"]
+
+        if type(duration) is not int or duration < 0:
+            return jsonify({
+                "success": False,
+                "error": "Neveljavno trajanje vožnje."
+            }), 400
+
+        print("\n========== NAČRT OBISKA ==========")
+        print("Domača ekipa:", pipe_data["home_team"])
+        print("Gostujoča ekipa:", pipe_data["away_team"])
+        print("Trajanje vožnje:", duration, "min")
+
+        # Pošljemo podatke strežniškemu procesu - poklice se funkcija iz klienta ,klient se poveze s poimenovano cevjo, python slovar pretvori v json, json kodira v utf-8 bajte, podatke pošlje pipe_serverju
+        result = send_visit_data(pipe_data)#pipe server po isti cevi vrne rezultat, klient pretvori odgovor v python slovar, flask vrne json brskalniku
+
+        # Preverimo uspešnost komunikacije
+        if not result.get("success"):
+
+            print("Napaka pri komunikaciji:", result.get("error"))
+
+            return jsonify({
+                "success": False,
+                "error": (
+                    "Storitev za načrtovanje obiska trenutno "
+                    "ni na voljo. Poskusite ponovno pozneje."
+                )
+            }), 503
+
+        print("Načrt obiska uspešno pripravljen.")
+
+        # Vrnemo rezultat frontendu
+        return jsonify({
+            "success": True,
+            "data": result["data"]
+        })
+
+    except (KeyError, TypeError, AttributeError) as error:
+
+        print("Neveljavni podatki:", error)
+
+        return jsonify({
+            "success": False,
+            "error": "Podatki za pripravo načrta so nepopolni."
+        }), 400
+
+    except Exception as error:
+
+        print("Napaka pri pripravi načrta:", error)
+
+        return jsonify({
+            "success": False,
+            "error": "Načrta obiska ni bilo mogoče pripraviti."
         }), 500
 
 if __name__ == "__main__":
